@@ -90,6 +90,73 @@ export function metrics(r, deflator, drag = 0) {
   };
 }
 
+/** Rebalancing choices: [months between rebalances on the calendar (0 = never), label]. */
+export const REBALANCE = [[1, "Monthly"], [3, "Quarterly"], [6, "Twice a year"], [12, "Yearly"], [24, "Every 2 years"], [0, "Never"]];
+
+/**
+ * A portfolio's fund returns for the n months starting at `first`, or null when a fund starts later or ends sooner.
+ * funds: {ticker: {first, r}}; alloc: {ticker: weight}.
+ */
+export function portfolioHistory(funds, alloc, first, n) {
+  const tickers = Object.keys(alloc), total = tickers.reduce((a, t) => a + alloc[t], 0), cols = [];
+  for (const t of tickers) {
+    const f = funds[t], o = monthIndex(f.first, first);
+    if (o < 0 || o + n > f.r.length) return null;
+    cols.push(Float64Array.from(f.r.slice(o, o + n)));
+  }
+  const a0 = Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - 1;
+  return { cols, w: Float64Array.from(tickers.map((t) => alloc[t] / total)), a0, n };
+}
+
+/**
+ * h monthly returns starting at row s (mirrors deflator_study.window_returns). Weights reset at the start, at months whose
+ * absolute number (year * 12 + month - 1) is a multiple of `every` (0 = never), and where the window wraps to row 0.
+ */
+export function windowReturns(hist, s, h, every, out = new Float64Array(h)) {
+  const { cols, w, a0, n } = hist, k = cols.length, hold = Float64Array.from(w);
+  for (let t = 0; t < h; t++) {
+    const i = (s + t) % n;
+    if (t && (i === 0 || (every && (a0 + i) % every === 0))) {
+      let sum = 0;
+      for (let j = 0; j < k; j++) sum += hold[j];
+      for (let j = 0; j < k; j++) hold[j] = w[j] * sum;
+    }
+    let before = 0, after = 0;
+    for (let j = 0; j < k; j++) { before += hold[j]; hold[j] *= 1 + cols[j][i]; after += hold[j]; }
+    out[t] = after / before - 1;
+  }
+  return out;
+}
+
+/**
+ * A plan of h months started in every month of the history (wrapping to its start), mirrors deflator_study.spending_windows.
+ * G[s]: real growth of $1 kept; A[s]: real value at the end of $1 spent at the start of every month. deflator: n + 1 levels.
+ */
+export function spendingWindows(hist, deflator, h, every, drag = 0) {
+  const n = hist.n, G = new Float64Array(n), A = new Float64Array(n), fee = drag / 12;
+  const real = (r, i) => ((1 + r - fee) * deflator[i]) / deflator[i + 1];
+  // From a window's first reset on (a calendar rebalance, or the wrap to row 0) it follows the path that starts at row 0,
+  // so only the months before that reset are simulated per window.
+  const path = windowReturns(hist, 0, n, every), shared = new Float64Array(n), fresh = new Float64Array(n);
+  for (let i = 0; i < n; i++) shared[i] = real(path[i], i);
+  for (let s = 0; s < n; s++) {
+    let q = s + 1;
+    while (q < n && !(every && (hist.a0 + q) % every === 0)) q++;
+    const len = Math.min(q - s, h);
+    windowReturns(hist, s, len, every, fresh);
+    let g = 1, a = 0;
+    for (let t = 0; t < h; t++) {
+      const i = (s + t) % n, x = t < len ? real(fresh[t], i) : shared[i];
+      g *= x; a = (a + 1) * x;
+    }
+    G[s] = g; A[s] = a;
+  }
+  return { G, A };
+}
+
+/** Monthly spending per $1 saved that leaves `keep` per $1 at the end: B G - S A = keep B. A plan that ends >= 0 never ran dry. */
+export const spendingRate = (G, A, keep) => Math.max(0, (G - keep) / A);
+
 /** Indices of points that no other point beats on both lower risk (x) and higher return (y); ties are all kept. */
 export function pareto(points) {
   return points.flatMap(([x, y], i) =>
