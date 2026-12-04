@@ -1,5 +1,6 @@
 import { personalIndex, cpiIndex, annualRate, lineRates, metrics, monthIndex, addMonths } from "../lab-math.js";
 import { Scatter } from "../scatter.js";
+import { lineChart } from "../linechart.js";
 
 // [key, label, group]; the mortgage is fixed in dollars, every other line follows its own CPI category.
 const LINES = [
@@ -121,7 +122,7 @@ function update() {
   $("t-you").textContent = pct(ry, 2); $("t-cpi").textContent = pct(rc, 2); $("t-gap").textContent = pts(ry - rc);
   $("dollar-line").textContent = `What cost you $1.00 in ${state.start} costs ${money100(you[n])} now; at CPI-U it would be ${money100(cpi[n])}.`;
   $("to-explorer").href = `../?inflation=${((ry - rc) * 100).toFixed(1)}`;
-  lineChart(you, cpi, base);
+  drawInflation(you, cpi, base);
   drivers(lines, total, base, n);
   frontier(you, cpi, startMonth, n);
   if ($("remember").checked) save();
@@ -146,49 +147,19 @@ function drivers(lines, total, base, n) {
   });
 }
 
-function lineChart(you, cpi, base) {
-  const box = $("inflation-chart");
-  const W = Math.max(280, box.clientWidth), H = 190, m = { l: 44, r: 92, t: 10, b: 24 };
-  const NS = "http://www.w3.org/2000/svg";
-  const mk = (name, attrs, parent) => { const e = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); parent.append(e); return e; };
-  box.replaceChildren();
-  const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Price level for your budget and for CPI-U since ${state.start}` }, box);
-  const n = you.length - 1, hi = Math.max(...you, ...cpi), lo = Math.min(1, ...you, ...cpi);
-  const X = (i) => m.l + (i / n) * (W - m.l - m.r), Y = (v) => H - m.b - ((v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
+function drawInflation(you, cpi, base) {
+  const hi = Math.max(...you, ...cpi), lo = Math.min(1, ...you, ...cpi);
   const step = [0.1, 0.25, 0.5, 1, 2, 5].find((s) => (hi - lo) / s <= 5) || 10;
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
-    mk("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "gridline" }, svg);
-    mk("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end", class: "tick" }, svg).textContent = "$" + v.toFixed(v < 10 ? 2 : 0);
-  }
+  const yTicks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) yTicks.push(v);
   const y0 = Number(base.slice(0, 4)) + 1, y1 = Number(END.slice(0, 4));
-  const every = Math.ceil((y1 - y0) / 6 / 5) * 5 || 5;
-  for (let y = Math.ceil(y0 / every) * every; y <= y1; y += every) {
-    const i = monthIndex(base, `${y}-01`);
-    mk("text", { x: X(i), y: H - 6, "text-anchor": "middle", class: "tick" }, svg).textContent = y;
-  }
-  const path = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
-  mk("path", { d: path(cpi), class: "cpi" }, svg);
-  mk("path", { d: path(you), class: "you" }, svg);
-  const yy = Y(you[n]), yc = Y(cpi[n]), sep = Math.abs(yy - yc) < 14 ? (yy < yc ? -7 : 7) : 0;
-  mk("text", { x: X(n) + 6, y: yy + 4 + sep, class: "end-label" }, svg).textContent = "You " + money100(you[n]);
-  mk("text", { x: X(n) + 6, y: yc + 4 - sep, class: "end-label" }, svg).textContent = "CPI-U " + money100(cpi[n]);
-  // Crosshair readout on hover and touch.
-  const cross = mk("line", { y1: m.t, y2: H - m.b, class: "cross", visibility: "hidden" }, svg);
-  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.append(tip);
-  svg.addEventListener("pointermove", (e) => {
-    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W;
-    const i = Math.max(0, Math.min(n, Math.round(((x - m.l) / (W - m.l - m.r)) * n)));
-    cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
-    tip.replaceChildren();
-    const t = document.createElement("strong"); t.textContent = addMonths(base, i); tip.append(t);
-    for (const [k, v] of [["your budget", you[i]], ["CPI-U", cpi[i]]]) {
-      const row = document.createElement("div"); const b = document.createElement("b"); b.textContent = money100(v); row.append(b, " " + k); tip.append(row);
-    }
-    tip.hidden = false;
-    tip.style.left = Math.min(Math.max(4, (X(i) / W) * r.width + 12), r.width - tip.offsetWidth - 4) + "px";
-    tip.style.top = "4px";
+  const every = Math.ceil((y1 - y0) / 6 / 5) * 5 || 5, xTicks = [];
+  for (let y = Math.ceil(y0 / every) * every; y <= y1; y += every) xTicks.push([monthIndex(base, `${y}-01`), String(y)]);
+  lineChart($("inflation-chart"), [{ label: "CPI-U", values: cpi, cls: "cpi" }, { label: "You", values: you, cls: "you" }], {
+    ariaLabel: `Price level for your budget and for CPI-U since ${state.start}`, lo, hi, yTicks, xTicks, height: 190,
+    yFormat: (v) => "$" + v.toFixed(v < 10 ? 2 : 0), endLabel: (s, v) => `${s.label} ${money100(v)}`,
+    tipTitle: (i) => addMonths(base, i), tipRows: (i) => [[money100(you[i]), "your budget"], [money100(cpi[i]), "CPI-U"]],
   });
-  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; });
 }
 
 function frontier(you, cpi, startMonth, n) {

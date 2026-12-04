@@ -1,5 +1,5 @@
 // Risk/return scatter with a Pareto frontier. Points glide to new positions when inputs change.
-// Lower x is better (risk), higher y is better. Used by the income explorer and the inflation lab.
+// Lower x is better (risk, or price), higher y is better. Used by the income explorer, the inflation lab and the rent-or-buy planner.
 import { pareto } from "./lab-math.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -22,7 +22,7 @@ function niceTicks(lo, hi, count = 5) {
 
 export class Scatter {
   /**
-   * opts: {label, xLabel, yLabel, xFormat, yFormat, xTicksFormat?, yTicksFormat?, onSelect(id), height?}
+   * opts: {label, xLabel, yLabel, xHint?, yHint?, xFormat, yFormat, xTicksFormat?, yTicksFormat?, onSelect(id), height?}
    * points passed to update(): [{id, name, group, slot (1-3), x, y, ghost?: {x, y}, detail?: [[label, value]]}]
    */
   constructor(container, opts) {
@@ -141,9 +141,9 @@ export class Scatter {
       t.textContent = (this.opts.xTicksFormat || this.opts.xFormat)(v);
     }
     const xl = el("text", { x: (m.l + W - m.r) / 2, y: H - 8, class: "axis-label", "text-anchor": "middle" }, this.grid);
-    xl.textContent = this.opts.xLabel + " → riskier";
+    xl.textContent = `${this.opts.xLabel} → ${this.opts.xHint || "riskier"}`;
     const yl = el("text", { x: 14, y: m.t + 2, class: "axis-label", transform: `rotate(-90 14 ${m.t + 2})`, "text-anchor": "end" }, this.grid);
-    yl.textContent = this.opts.yLabel + " → better";
+    yl.textContent = `${this.opts.yLabel} → ${this.opts.yHint || "better"}`;
 
     const front = this.points.filter((p) => this.frontier.has(p.id)).map((p) => this.state.get(p.id)).sort((a, b) => a.x - b.x || b.y - a.y);
     this.frontierPath.setAttribute("d", front.map((s, i) => `${i ? "L" : "M"}${X(s.x).toFixed(1)},${Y(s.y).toFixed(1)}`).join(""));

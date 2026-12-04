@@ -91,3 +91,27 @@ details.table-view summary{cursor:pointer;font-size:.86rem;color:var(--muted);mi
 .status-line{font-size:.84rem;color:var(--muted);margin-top:6px}
 @media(max-width:980px){.lab-grid{grid-template-columns:1fr}.lab-controls{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.lab-controls{grid-template-columns:1fr}.tiles{grid-template-columns:1fr}.line-row{grid-template-columns:1fr 84px}.line-row input[type=range]{grid-column:1/-1;grid-row:2}}
+
+/* Rent-or-buy planner */
+.tiles.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles.two .t-value{font-size:1.4rem}
+.chart-title{font:600 .95rem var(--body);margin:16px 0 4px}
+.line-chart .series{fill:none;stroke-width:2;opacity:.8}
+.line-chart .series.s1{stroke:var(--s1)}.line-chart .series.s2{stroke:var(--s2)}.line-chart .series.s3{stroke:var(--s3)}
+.line-chart .series.chosen{stroke-width:3.25;opacity:1}
+.line-chart .solid{stroke:var(--text);stroke-width:2;fill:none}
+.line-chart .dashed{stroke:var(--muted);stroke-width:2;fill:none;stroke-dasharray:5 4}
+.line-chart .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 4}
+.line-chart .ref-label{fill:var(--dim);font:500 11px var(--mono)}
+.line-chart .marker{stroke:var(--ember);stroke-width:1.5;stroke-dasharray:3 3}
+.key.line.s1{border-top-color:var(--s1)}.key.line.s2{border-top-color:var(--s2)}.key.line.s3{border-top-color:var(--s3)}
+.rvb-inputs .field{margin-top:12px}
+.rvb-inputs input[type=search]{width:100%}
+.range-row,.rvb-inputs .line-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr);gap:10px;align-items:center}
+.lab-controls.single{grid-template-columns:minmax(0,440px)}
+.range-row input[type=range]{width:100%}
+.range-row output{font:600 .84rem var(--body);color:var(--text);font-variant-numeric:tabular-nums}
+details.more{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+details.more summary{cursor:pointer;font-size:.88rem;color:var(--muted);min-height:36px;display:flex;align-items:center}
+details.more .chip{margin-top:10px}
+@media(max-width:520px){.tiles.two{grid-template-columns:1fr 1fr}.range-row,.rvb-inputs .line-row{grid-template-columns:1fr 1fr}.range-row input[type=range],.rvb-inputs .line-row input[type=range]{grid-column:1/-1;grid-row:2}}
