@@ -11,7 +11,7 @@ const el = (name, attrs = {}, parent) => {
 };
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function niceTicks(lo, hi, count = 5) {
+export function niceTicks(lo, hi, count = 5) {
   const span = hi - lo || 1;
   const step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= count) || 10 * mag;

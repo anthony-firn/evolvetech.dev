@@ -6,7 +6,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6fa">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your Inflation, Your Frontier — Anthony Firn</title>
-<meta name="description" content="Build a price index from your own budget, then see 17 portfolios move on a risk and return frontier measured in your dollars instead of CPI-U. Runs entirely in your browser.">
+<meta name="description" content="Build a price index from your own budget, then see 17 portfolios move on a risk and return frontier measured in your dollars instead of CPI-U, and how much each could pay you every month until the age you plan for. Runs entirely in your browser.">
 <link rel="canonical" href="https://www.evolvetech.dev/play/retirement/frontier/">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
@@ -32,7 +32,7 @@
   <p class="lede">CPI-U prices the average household's shopping. Your costs are your own: a fixed-rate mortgage doesn't rise, a renter's lease does, and a retiree spends more on health care. Set your budget, see your own inflation rate, and watch 17 portfolios move on a risk and return chart measured in your dollars.</p>
 
   <aside class="caution" aria-label="Before you use these numbers">
-    <strong>Research, not advice.</strong> History from 1955 (portfolios from 1956; research mixes from 1988), monthly rebalanced, before tax unless you add a tax cost. Some fund histories are reconstructed, several mixes hold small slices of 3x daily funds (TQQQ, TYD, TMF) that can fall much faster than the market, and the past does not predict your future prices or returns. <strong>Private by design:</strong> everything is calculated in this page; your budget is not sent anywhere.
+    <strong>Research, not advice.</strong> History from 1955 (portfolios from 1956; research mixes from 1988), rebalanced yearly unless you change it, before tax unless you add a tax cost. Some fund histories are reconstructed, several mixes hold small slices of 3x daily funds (TQQQ, TYD, TMF) that can fall much faster than the market, and the past does not predict your future prices or returns. <strong>Private by design:</strong> everything is calculated in this page; your budget is not sent anywhere.
   </aside>
 
   <div class="lab-grid">
@@ -78,9 +78,12 @@
   <section class="viz-card viz-root" aria-labelledby="frontier-h">
     <h2 id="frontier-h">The frontier, in your dollars</h2>
     <p class="sub">Each dot is a portfolio's yearly return after your inflation (up is better) against a measure of risk after your inflation (left is safer). The line joins the frontier: portfolios that nothing else beats on both. Hollow dots show where the same portfolio sits measured with CPI-U.</p>
-    <div class="lab-controls">
+    <div class="lab-controls five">
       <label class="field">Start year <output id="start-out" for="start">1988</output>
         <input id="start" type="range" min="1956" max="2016" step="1" value="1988">
+      </label>
+      <label class="field">Rebalance <output id="every-out" for="every">Yearly</output>
+        <input id="every" type="range" min="0" max="5" step="1" value="3" aria-valuetext="Yearly">
       </label>
       <div class="field" role="group" aria-label="Risk measure">Risk measure
         <div class="segmented" id="risk"></div>
@@ -104,11 +107,51 @@
     </details>
   </section>
 
+  <section class="viz-card viz-root" aria-labelledby="plan-h">
+    <h2 id="plan-h">Your spending plan</h2>
+    <p class="sub">How much could each portfolio have paid you every month, in your dollars, from your age until the age you plan for? Every month of history is tried as a starting month. The start year, rebalancing, tax cost and inflation measure come from the controls above.</p>
+    <div class="lab-controls plan">
+      <label class="field">Your age <output id="age-out" for="age">65</output>
+        <input id="age" type="range" min="30" max="90" step="1" value="65">
+      </label>
+      <label class="field">Plan until age <output id="plan-to-out" for="plan-to">95</output>
+        <input id="plan-to" type="range" min="50" max="110" step="1" value="95">
+      </label>
+      <label class="field">Savings <output id="savings-out" for="savings">$250,000</output>
+        <input id="savings" type="range" min="25000" max="3000000" step="25000" value="250000">
+      </label>
+      <label class="field">Spend down by then <output id="spend-out" for="spend">all of it</output>
+        <input id="spend" type="range" min="0" max="100" step="5" value="100">
+      </label>
+    </div>
+    <p class="status-line" id="plan-lead"></p>
+    <div class="tiles four" aria-live="polite">
+      <div class="tile"><div class="t-label">Worst start</div><div class="t-value" id="t-worst">–</div><div class="t-note">a month, every month</div></div>
+      <div class="tile"><div class="t-label">1 in 10 starts</div><div class="t-value" id="t-bad">–</div><div class="t-note">a month or less</div></div>
+      <div class="tile"><div class="t-label">Typical start</div><div class="t-value" id="t-typical">–</div><div class="t-note">a month</div></div>
+      <div class="tile"><div class="t-label" id="t-left-label">Left at the end</div><div class="t-value" id="t-left">–</div><div class="t-note" id="t-left-note">in your dollars</div></div>
+    </div>
+    <h3 class="chart-title" id="ranks-title">What each portfolio could pay a month</h3>
+    <div class="legend"><span><i class="key dot"></i>Worst start</span><span><i class="key ring"></i>Typical start</span><span><i class="key line"></i>Up to the best 1 in 10 starts</span><span><i class="key s1"></i>Single funds</span><span><i class="key s2"></i>Classic mixes</span><span><i class="key s3"></i>Research portfolios</span></div>
+    <div class="range-chart" id="ranks"></div>
+    <p class="status-line" id="plan-note"></p>
+    <h3 class="chart-title" id="starts-title">By the month you started</h3>
+    <div class="legend" id="starts-legend"><span><i class="key line"></i>Plan fits inside the history</span><span><i class="key dash"></i>Plan runs past the latest month and continues from the start</span></div>
+    <div class="line-chart" id="starts-chart"></div>
+    <details class="table-view">
+      <summary>Show the spending plan as a table</summary>
+      <div class="table-wrap"><table id="plan-table"><caption>Monthly spending each portfolio could have paid for the whole plan, in the dollars chosen above.</caption>
+        <thead><tr><th scope="col">Portfolio</th><th scope="col" class="num">Worst start</th><th scope="col" class="num">1 in 10</th><th scope="col" class="num">Typical</th><th scope="col" class="num">Best 1 in 10</th></tr></thead>
+        <tbody id="plan-rows"></tbody></table></div>
+    </details>
+  </section>
+
   <section class="notice">
     <h2>How this works</h2>
     <p><strong>Your inflation.</strong> Each budget line follows its own US consumer price index (BLS CPI-U, US city average). Your index is chained monthly with your spending mix held fixed, so a line's share grows when its prices rise faster, the way BLS builds CPI. A fixed-rate mortgage stays the same in dollars and leaves the index when it is paid off; with Proposition 13 the property tax rises by the smaller of 2% and CPI-U each year. Detailed series start later than their parents (internet, water, insurance in 1997, for example); earlier months follow the parent category.</p>
     <p><strong>Starting points.</strong> "Retiree 65+" is the average spending of households whose oldest member is 65 or older in the BLS Consumer Expenditure Survey for 2025, without cash gifts and pension or Social Security contributions (CPI leaves those out too). BLS does not split vehicle insurance from repairs or property tax from home upkeep in the series used here, so those splits are estimates. The renter, owner and mortgage starting points are examples built from that average.</p>
-    <p><strong>Portfolios.</strong> Monthly rebalanced from the fund histories in the research repository; DBMF before 2000 is reconstructed from KMLM and T-bills. The research mixes come from searches for steady, inflation-resistant portfolios; their results here are history, not a forecast. Taxes are a flat yearly cost you choose, not a tax calculation.</p>
+    <p><strong>Portfolios.</strong> Built from the month-end fund histories in the research repository; DBMF before 2000 is reconstructed from KMLM and T-bills. Each run starts at the target weights and goes back to them on the calendar schedule you pick, from every month to never; yearly means each January. Mixes with 3x daily funds can do much worse when they drift, which the "Never" setting shows. The research mixes come from searches for steady, inflation-resistant portfolios rebalanced yearly; their results here are history, not a forecast. Taxes are a flat yearly cost you choose, not a tax calculation.</p>
+    <p><strong>Spending plan.</strong> For every month in the history, the plan starts with your savings, takes the same amount out at the start of each month (the same in your dollars, so it rises with your inflation) and earns that portfolio's returns, minus the tax cost. The amount shown is the most it could pay without running out and still leave what you chose to keep at the end. "Worst start" is the lowest of those amounts over every starting month. A plan longer than the history left after its start continues from the first month of the history, with a rebalance at the join, so long plans reuse the same years; read them as a stress test, not a forecast.</p>
     <p>Source: <a href="https://github.com/anthony-firn/retirement-research">anthony-firn/retirement-research</a> (<code>printer/personal_inflation.py</code>, <code>printer/deflator_study.py</code>). Prices: <a href="https://www.bls.gov/cpi/">BLS CPI</a> via FRED and the BLS public API; spending: <a href="https://www.bls.gov/cex/">BLS Consumer Expenditure Survey</a>. <a href="/projects/retirement/">Read about the method and its limits.</a></p>
   </section>
 </main>

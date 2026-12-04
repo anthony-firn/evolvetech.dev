@@ -27,9 +27,22 @@ export function quarterlyLevels(bp) {
   return out;
 }
 
+/** Monthly-rebalanced returns of a lineup portfolio from the lab's fund returns: {first, r}. */
+export function portfolioReturns(frontier, name) {
+  const alloc = frontier.portfolios.find((p) => p.name === name).alloc;
+  const tickers = Object.keys(alloc), total = tickers.reduce((a, t) => a + alloc[t], 0), funds = tickers.map((t) => frontier.funds[t]);
+  const first = funds.map((f) => f.first).reduce(later), last = funds.map((f) => addMonths(f.first, f.r.length - 1)).reduce(earlier);
+  const r = [];
+  for (let k = 0; k <= monthIndex(first, last); k++) {
+    const m = addMonths(first, k);
+    r.push(tickers.reduce((a, t, j) => a + (alloc[t] / total) * funds[j].r[monthIndex(funds[j].first, m)], 0));
+  }
+  return { first, r };
+}
+
 /** Monthly arrays on the months shared by the place, CPI-U, the portfolio and the mortgage survey. */
 export function series(housing, frontier, place, portfolio) {
-  const port = frontier.portfolios.find((p) => p.name === portfolio);
+  const port = portfolioReturns(frontier, portfolio);
   const cpiFirst = frontier.categories_first_change, cpiChange = frontier.categories.everything.change;
   const portLast = addMonths(port.first, port.r.length - 1);
   const first = [place.first, addMonths(port.first, -1), housing.mortgage.first, addMonths(cpiFirst, -1)].reduce(later);

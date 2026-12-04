@@ -1,6 +1,9 @@
-import { personalIndex, cpiIndex, annualRate, lineRates, metrics, monthIndex, addMonths } from "../lab-math.js";
-import { Scatter } from "../scatter.js";
+import { personalIndex, cpiIndex, annualRate, lineRates, metrics, monthIndex, addMonths, REBALANCE, portfolioHistory, windowReturns,
+  spendingWindows, spendingRate } from "../lab-math.js";
+import { quantile } from "../rvb-math.js";
+import { Scatter, niceTicks } from "../scatter.js";
 import { lineChart } from "../linechart.js";
+import { rangeChart } from "../rangechart.js";
 
 // [key, label, group]; the mortgage is fixed in dollars, every other line follows its own CPI category.
 const LINES = [
@@ -44,8 +47,26 @@ const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
 const pts = (x) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(2);
 const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 
-const state = { lines: { ...RETIREE }, years: 15, prop13: false, preset: "retiree", start: 1988, risk: "drop", deflator: "you", drag: 0, selected: "F3" };
+const REBALANCED = { 1: "rebalanced monthly", 3: "rebalanced quarterly", 6: "rebalanced twice a year", 12: "rebalanced yearly",
+                     24: "rebalanced every 2 years", 0: "never rebalanced" };
+const SHORT = { "60/40 stocks and Treasuries": "60/40", "Intermediate Treasuries": "Mid Treasuries", "Short Treasuries": "Short Treas.",
+                "Long Treasuries": "Long Treas.", "Permanent portfolio": "Permanent", "T-bills (cash)": "T-bills", "Crisis-Hedged 12": "Crisis-Hedged" };
+const PLAN_DEFAULTS = { every: 12, age: 65, planTo: 95, savings: 250000, spend: 100 };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const moneyShort = (v) => (v >= 10000 ? "$" + Math.round(v / 1000) + "k" : money(v));
+
+const state = { lines: { ...RETIREE }, years: 15, prop13: false, preset: "retiree", start: 1988, risk: "drop", deflator: "you", drag: 0, selected: "F3",
+                ...PLAN_DEFAULTS };
 let DATA, CHANGES, END, scatter;
+let HIST = { key: null, map: null }, PLAN = { key: null, map: null }, queued = false;
+
+/** Redraw once per animation frame however many inputs fire. */
+function schedule() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; update(); });
+}
 
 function budgetLines() {
   return LINES.map(([key]) => ({
@@ -73,7 +94,7 @@ function buildInputs() {
     const set = (v, fromRange) => {
       state.lines[key] = Math.max(0, Math.min(100000, Number(v) || 0)); state.preset = null;
       if (fromRange) num.value = state.lines[key]; else range.value = Math.min(3000, state.lines[key]);
-      markPreset(); update();
+      markPreset(); schedule();
     };
     range.addEventListener("input", () => set(range.value, true));
     num.addEventListener("change", () => set(num.value, false));
@@ -125,7 +146,15 @@ function update() {
   drawInflation(you, cpi, base);
   drivers(lines, total, base, n);
   frontier(you, cpi, startMonth, n);
+  plan(you, cpi, startMonth, n, JSON.stringify(lines));
   if ($("remember").checked) save();
+}
+
+/** Each portfolio's fund returns from the start month (null when it starts later), cached per window. */
+function histories(startMonth, n) {
+  const key = `${startMonth}|${n}`;
+  if (HIST.key !== key) HIST = { key, map: new Map(DATA.portfolios.map((p) => [p.name, portfolioHistory(DATA.funds, p.alloc, startMonth, n)])) };
+  return HIST.map;
 }
 
 const money100 = (v) => "$" + v.toFixed(2);
@@ -163,14 +192,12 @@ function drawInflation(you, cpi, base) {
 }
 
 function frontier(you, cpi, startMonth, n) {
-  const risk = RISKS[state.risk], drag = state.drag / 100;
+  const risk = RISKS[state.risk], drag = state.drag / 100, hist = histories(startMonth, n);
   const rows = [];
   for (const p of DATA.portfolios) {
-    if (p.first > startMonth) continue;
-    const s = monthIndex(p.first, startMonth), r = p.r.slice(s, s + n);
-    if (r.length !== n) continue;
-    const mc = metrics(r, cpi, drag), my = metrics(r, you, drag);
-    rows.push({ p, mc, my });
+    if (!hist.get(p.name)) continue;
+    const r = windowReturns(hist.get(p.name), 0, n, state.every);
+    rows.push({ p, mc: metrics(r, cpi, drag), my: metrics(r, you, drag) });
   }
   const use = (row) => (state.deflator === "you" ? row.my : row.mc);
   const points = rows.map((row) => ({
@@ -212,7 +239,7 @@ function detail(row) {
   const { p, mc, my } = row;
   const h = document.createElement("h2"); h.textContent = p.name; box.append(h);
   const lead = document.createElement("p"); lead.className = "detail-lead";
-  lead.textContent = `${p.group}. From ${state.start}, it returned ${pct(my.realCagr)} a year after your inflation and ${pct(mc.realCagr)} after CPI-U. ` +
+  lead.textContent = `${p.group}. From ${state.start}, ${REBALANCED[state.every]}, it returned ${pct(my.realCagr)} a year after your inflation and ${pct(mc.realCagr)} after CPI-U. ` +
     `Worst drop after your inflation ${pct(my.worstDrop, 0)}; the longest stretch below a past high lasted ${my.longestYears.toFixed(1)} years (${mc.longestYears.toFixed(1)} with CPI-U).` +
     (p.reconstructed_before && p.reconstructed_before > `${state.start}-01` ? ` DBMF is reconstructed before ${p.reconstructed_before.slice(0, 4)}.` : "");
   box.append(lead);
@@ -226,6 +253,87 @@ function detail(row) {
   box.append(list);
 }
 
+/** The spending plan: what each portfolio could pay every month from every starting month, in the chosen dollars. */
+function plan(you, cpi, startMonth, n, budgetKey) {
+  const years = state.planTo - state.age, h = years * 12, drag = state.drag / 100;
+  const key = [startMonth, n, h, state.every, drag, state.deflator, state.deflator === "you" ? budgetKey : ""].join("|");
+  if (PLAN.key !== key) {
+    const defl = state.deflator === "you" ? you : cpi, hist = histories(startMonth, n), map = new Map();
+    for (const p of DATA.portfolios) if (hist.get(p.name)) map.set(p.name, spendingWindows(hist.get(p.name), defl, h, state.every, drag));
+    PLAN = { key, map };
+  }
+  const keep = 1 - state.spend / 100, B = state.savings, rows = [];
+  for (const p of DATA.portfolios) {
+    const w = PLAN.map.get(p.name);
+    if (!w) continue;
+    const pay = Array.from(w.G, (g, s) => B * spendingRate(g, w.A[s], keep)), sorted = pay.slice().sort((a, b) => a - b);
+    rows.push({ p, pay, worst: sorted[0], worstAt: pay.indexOf(sorted[0]), bad: quantile(sorted, 0.1), typical: quantile(sorted, 0.5), good: quantile(sorted, 0.9) });
+  }
+  rows.sort((a, b) => b.worst - a.worst);
+  const sel = rows.find((r) => r.p.name === state.selected) || rows[0];
+  const dollars = state.deflator === "you" ? "your dollars" : "CPI-U dollars", fit = Math.max(0, n - h + 1);
+  $("plan-lead").textContent = `${sel.p.name}, ${REBALANCED[state.every]}: ${years} years of spending from age ${state.age} to ${state.planTo}, in ${dollars}.`;
+  $("t-worst").textContent = money(sel.worst); $("t-bad").textContent = money(sel.bad); $("t-typical").textContent = money(sel.typical);
+  $("t-left-label").textContent = `Left at age ${state.planTo}`;
+  $("t-left").textContent = money(B * keep);
+  $("t-left-note").textContent = keep > 0 ? `in ${dollars}` : "spends it all";
+  $("ranks-title").textContent = `What each portfolio could pay a month for ${years} years`;
+  const tipRows = (r) => [[money(r.worst), `worst start (${monthName(addMonths(startMonth, r.worstAt))})`], [money(r.bad), "1 in 10 starts or less"],
+                          [money(r.typical), "typical start"], [money(r.good), "best 1 in 10 or more"]];
+  const byName = new Map(rows.map((r) => [r.p.name, r]));
+  rangeChart($("ranks"), rows.map((r) => ({ id: r.p.name, name: r.p.name, short: SHORT[r.p.name], slot: SLOT(r.p.group),
+                                             lo: r.worst, mid: r.typical, hi: r.good, value: money(r.worst) })), {
+    ariaLabel: `Monthly spending each portfolio could pay for ${years} years, worst and typical start`, tickFormat: moneyShort,
+    tipRows: (row) => tipRows(byName.get(row.id)), selected: sel.p.name, onSelect: (id) => select(id, false),
+  });
+  $("plan-note").textContent = `${rows.length} portfolios, each tried from ${n} starting months (${state.start} to ${END.slice(0, 4)}), ` +
+    (fit === n ? "all inside the history." : fit ? `${fit} of them inside the history; later starts continue from ${state.start}.`
+                                                 : `none inside the history, so every plan continues from ${state.start}.`) +
+    " Sorted by the worst start.";
+  drawStarts(sel, startMonth, n, fit);
+  planTable(rows);
+}
+
+function drawStarts(row, startMonth, n, fit) {
+  $("starts-title").textContent = `${row.p.name}: what it could pay a month, by the month you started`;
+  const solid = row.pay.map((v, s) => (s < fit ? v : null)), dashed = row.pay.map((v, s) => (s >= fit - 1 ? v : null));
+  const hi = Math.max(...row.pay) * 1.05 || 1, yTicks = niceTicks(0, hi, 4);
+  const y0 = Number(startMonth.slice(0, 4)), y1 = Number(END.slice(0, 4)), every = Math.ceil((y1 - y0) / 6 / 5) * 5 || 5, xTicks = [];
+  for (let y = Math.ceil(y0 / every) * every; y <= y1; y += every) xTicks.push([monthIndex(startMonth, `${y}-01`), String(y)]);
+  lineChart($("starts-chart"), [{ label: "continues", values: dashed, cls: "dashed" }, { label: "inside", values: solid, cls: "solid" }], {
+    ariaLabel: `Monthly spending ${row.p.name} could have paid, by the month the plan started`, lo: 0, hi, yTicks,
+    yFormat: moneyShort, xTicks, height: 200, left: 58, ...($("starts-chart").clientWidth < 520
+      ? { right: 48, ref: { y: row.worst, label: "worst" } } : { ref: { y: row.worst, label: "worst " + moneyShort(row.worst) } }),
+    tipTitle: (i) => `Starting ${monthName(addMonths(startMonth, i))}`,
+    tipRows: (i) => [[money(row.pay[i]), "a month"], i < fit ? ["Fits", "inside the history"] : ["Continues", `from ${state.start} after ${END.slice(0, 4)}`]],
+  });
+}
+
+function planTable(rows) {
+  const body = $("plan-rows"); body.replaceChildren();
+  for (const r of rows) {
+    const tr = document.createElement("tr"), th = document.createElement("th");
+    th.scope = "row"; th.textContent = r.p.name;
+    const sub = document.createElement("span"); sub.textContent = r.p.group; th.append(sub); tr.append(th);
+    for (const v of [r.worst, r.bad, r.typical, r.good]) {
+      const td = document.createElement("td"); td.className = "num"; td.textContent = money(v); tr.append(td);
+    }
+    tr.addEventListener("click", () => select(r.p.name, false));
+    body.append(tr);
+  }
+}
+
+function syncPlanInputs() {
+  const i = REBALANCE.findIndex(([e]) => e === state.every);
+  $("every").value = i; $("every-out").value = REBALANCE[i][1]; $("every").setAttribute("aria-valuetext", REBALANCE[i][1]);
+  $("age").value = state.age; $("age-out").value = state.age;
+  $("plan-to").value = state.planTo; $("plan-to-out").value = state.planTo;
+  $("savings").value = state.savings; $("savings-out").value = money(state.savings);
+  $("spend").value = state.spend;
+  const kept = money(state.savings * (1 - state.spend / 100));
+  $("spend-out").value = state.spend === 100 ? "all of it" : state.spend === 0 ? `none (keep ${kept})` : `${state.spend}% (keep ${kept})`;
+}
+
 const FUNDS = {
   TBILL: "3-month Treasury bills", SHY: "1–3 year Treasuries", IEI: "3–7 year Treasuries", IEF: "7–10 year Treasuries", TLT: "20+ year Treasuries",
   GLD: "Gold", VTI: "US total stock market", XLE: "US energy stocks", XLV: "US health care stocks", VBR: "US small-cap value stocks",
@@ -234,30 +342,43 @@ const FUNDS = {
 };
 const LEVERAGED = new Set(["TQQQ", "TMF", "TYD"]);
 
-function select(id) { state.selected = id; update(); $("detail").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }); }
+function select(id, scroll = true) {
+  state.selected = id; update();
+  if (scroll) $("detail").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+}
 
 function segmented(id, options, key) {
   for (const [value, label] of options) {
     const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = label; b.dataset.value = value;
     b.setAttribute("aria-pressed", String(state[key] === value));
-    b.addEventListener("click", () => { state[key] = value; $(id).querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); update(); });
+    b.addEventListener("click", () => { state[key] = value; $(id).querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); schedule(); });
     $(id).append(b);
   }
 }
 
-function snapshot() { return { version: 1, lines: state.lines, mortgageYears: state.years, prop13: state.prop13 }; }
+function snapshot() {
+  const { every, age, planTo, savings, spend } = state;
+  return { version: 1, lines: state.lines, mortgageYears: state.years, prop13: state.prop13, plan: { every, age, planTo, savings, spend } };
+}
 function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch { /* storage blocked */ } }
 function load(obj) {
   if (!obj || typeof obj !== "object" || typeof obj.lines !== "object") throw new Error("Not a budget file");
   state.lines = Object.fromEntries(LINES.map(([k]) => [k, Math.max(0, Math.min(100000, Number(obj.lines[k]) || 0))]));
   state.years = Math.max(1, Math.min(30, Number(obj.mortgageYears) || 15)); state.prop13 = Boolean(obj.prop13); state.preset = null;
-  syncInputs(); markPreset(); update();
+  const p = { ...PLAN_DEFAULTS, ...(obj.plan && typeof obj.plan === "object" ? obj.plan : {}) };
+  const clamp = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
+  state.every = REBALANCE.some(([e]) => e === Number(p.every)) ? Number(p.every) : PLAN_DEFAULTS.every;
+  state.age = clamp(p.age, 30, 90, PLAN_DEFAULTS.age);
+  state.planTo = Math.max(state.age + 1, clamp(p.planTo, 50, 110, PLAN_DEFAULTS.planTo));
+  state.savings = Math.round(clamp(p.savings, 25000, 3000000, PLAN_DEFAULTS.savings) / 25000) * 25000;
+  state.spend = Math.round(clamp(p.spend, 0, 100, PLAN_DEFAULTS.spend) / 5) * 5;
+  syncInputs(); syncPlanInputs(); markPreset(); update();
 }
 
 async function main() {
   DATA = await (await fetch("data.json")).json();
   CHANGES = Object.fromEntries(Object.entries(DATA.categories).map(([k, v]) => [k, v.change]));
-  END = DATA.portfolios.reduce((e, p) => { const last = addMonths(p.first, p.r.length - 1); return last < e ? last : e; }, DATA.last);
+  END = Object.values(DATA.funds).reduce((e, f) => { const last = addMonths(f.first, f.r.length - 1); return last < e ? last : e; }, DATA.last);
   scatter = new Scatter($("scatter"), {
     label: "Portfolios by risk and return after inflation, with the frontier", xLabel: RISKS.drop.axis, yLabel: "Yearly return after inflation",
     xFormat: RISKS.drop.fmt, yFormat: (v) => pct(v), yTicksFormat: (v) => (v * 100).toFixed(0) + "%", onSelect: select,
@@ -269,10 +390,17 @@ async function main() {
   buildInputs();
   segmented("risk", Object.entries(RISKS).map(([k, v]) => [k, v.label]), "risk");
   segmented("deflator", [["you", "Your inflation"], ["cpi", "CPI-U"]], "deflator");
-  $("mortgage-years").addEventListener("input", (e) => { state.years = Number(e.target.value); $("mortgage-years-out").value = state.years; update(); });
-  $("prop13").addEventListener("change", (e) => { state.prop13 = e.target.checked; update(); });
-  $("start").addEventListener("input", (e) => { state.start = Number(e.target.value); $("start-out").value = state.start; update(); });
-  $("drag").addEventListener("input", (e) => { state.drag = Number(e.target.value); $("drag-out").value = state.drag ? state.drag.toFixed(1) + "% a year" : "none"; update(); });
+  $("mortgage-years").addEventListener("input", (e) => { state.years = Number(e.target.value); $("mortgage-years-out").value = state.years; schedule(); });
+  $("prop13").addEventListener("change", (e) => { state.prop13 = e.target.checked; schedule(); });
+  $("start").addEventListener("input", (e) => { state.start = Number(e.target.value); $("start-out").value = state.start; schedule(); });
+  $("drag").addEventListener("input", (e) => { state.drag = Number(e.target.value); $("drag-out").value = state.drag ? state.drag.toFixed(1) + "% a year" : "none"; schedule(); });
+  const planInput = (id, apply) => $(id).addEventListener("input", (e) => { apply(Number(e.target.value)); syncPlanInputs(); schedule(); });
+  planInput("every", (v) => { state.every = REBALANCE[v][0]; });
+  planInput("age", (v) => { state.age = v; if (state.planTo <= v) state.planTo = v + 1; });
+  planInput("plan-to", (v) => { state.planTo = v; if (state.age >= v) state.age = Math.max(30, v - 1); state.planTo = Math.max(state.planTo, state.age + 1); });
+  planInput("savings", (v) => { state.savings = v; });
+  planInput("spend", (v) => { state.spend = v; });
+  syncPlanInputs();
   $("remember").addEventListener("change", (e) => { if (e.target.checked) save(); else try { localStorage.removeItem(STORE); } catch { /* blocked */ } });
   $("download").addEventListener("click", () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot(), null, 1)], { type: "application/json" }));
