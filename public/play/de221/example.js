@@ -25,5 +25,5 @@ export const EXAMPLE = {
   county: "Sacramento", court_street: "100 Example Court Street", court_mailing: "Same",
   court_cityzip: "Sacramento, CA 95814", court_branch: "Main",
   c_name: "Linda Marie Sample", c_street: "123 Example Lane", c_city: "Sacramento", c_state: "CA", c_zip: "95814",
-  c_phone: "(805) 555-0142", c_email: "linda@example.com",
+  c_phone: "(916) 555-0142", c_email: "linda@example.com",
 };

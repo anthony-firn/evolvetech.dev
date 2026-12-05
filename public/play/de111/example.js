@@ -19,6 +19,6 @@ export const EXAMPLE = {
   court_cityzip: "Sacramento, CA 95814", court_branch: "Main",
   newspaper: "The Example Coast News", publication: "arranged",
   c_name: "Rosa Sample", c_street: "456 Sample Street", c_city: "Sacramento", c_state: "CA", c_zip: "95814",
-  c_phone: "(805) 555-0142", c_email: "rosa@example.com",
+  c_phone: "(916) 555-0142", c_email: "rosa@example.com",
   extra_pages: "4",
 };
