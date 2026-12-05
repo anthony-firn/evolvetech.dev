@@ -39,7 +39,7 @@ export const STEPS = [
         hint: "Only if accounts or property are in another name, such as a maiden name or a short form like “Bob Smith”." },
       { id: "d_date", type: "date", label: "Date they died", item: "Item 3a" },
       { id: "d_place", type: "text", label: "Where they died", item: "Item 3a",
-        hint: "City and state, for example “Fresno, California”." },
+        hint: "City and state, for example “Stockton, California”." },
       { id: "d_lived", type: "choice", label: "Where did they live?", item: "Item 3a", options: [
         { value: "ca", label: "In California" },
         { value: "outside", label: "Outside California, but they owned property in California",

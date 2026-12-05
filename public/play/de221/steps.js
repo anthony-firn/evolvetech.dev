@@ -35,7 +35,7 @@ export const KINDS = [
   { value: "other", label: "Something else" },
 ];
 export const LABEL_HINTS = {
-  real: "The street address. If they owned only a share, say so: “One-half interest in 456 Sample Street, Fresno, California”.",
+  real: "The street address. If they owned only a share, say so: “One-half interest in 456 Sample Street, Stockton, California”.",
   vehicle: "Year, make, model and the last four digits of the VIN. List it even if there is still a loan.",
   account: "The bank and type of account, with only the last four digits of the number.",
   business: "Its name, any trade name, and what it does.",
